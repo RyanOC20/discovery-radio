@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+# Copyright Ryan O'Connor 2026
 
 import subprocess
 import time
@@ -6,12 +6,26 @@ import curses
 import sys
 from typing import Optional, Set, Tuple
 
-MUSIC_APP = "Music"
 TRACK_FIELD_SEPARATOR = "||"
 POLL_INTERVAL_SECONDS = 0.2
 
-# --- Run AppleScript ---
 def run_applescript(script: str) -> str:
+    """Execute an AppleScript snippet via `osascript` and return stdout.
+
+    Args:
+        script: AppleScript source to execute.
+
+    Returns:
+        Stripped stdout from `osascript`. Returns an empty string when no output
+        is produced or when execution fails.
+
+    Side Effects:
+        Prints a formatted error message to stderr when `osascript` exits non-zero.
+
+    Raises:
+        FileNotFoundError: If `osascript` is not available on the system.
+    """
+
     result = subprocess.run(
         ["osascript", "-e", script],
         capture_output=True,
@@ -24,18 +38,57 @@ def run_applescript(script: str) -> str:
 
 
 def normalize_pid(pid: str) -> str:
+    """Normalize a Music app persistent ID for stable comparisons.
+
+    Args:
+        pid: Raw persistent ID value.
+
+    Returns:
+        Uppercased, trimmed persistent ID.
+    """
+
     return pid.strip().upper()
 
 
 def normalize_text(value: str) -> str:
+    """Normalize track metadata for case-insensitive, whitespace-tolerant matching.
+
+    Args:
+        value: Raw text value (track name or artist).
+
+    Returns:
+        Text with internal whitespace collapsed and casefolded.
+    """
+
     return " ".join(value.split()).casefold()
 
 
 def build_track_key(name: str, artist: str) -> str:
+    """Build a canonical track identity key from name and artist.
+
+    Args:
+        name: Track title.
+        artist: Track artist.
+
+    Returns:
+        A normalized composite key joined by `TRACK_FIELD_SEPARATOR`.
+    """
+
     return f"{normalize_text(name)}{TRACK_FIELD_SEPARATOR}{normalize_text(artist)}"
 
-# --- Load library ---
+
 def load_library() -> Set[str]:
+    """Load Music library tracks and return normalized identity keys.
+
+    Queries the Music app library playlist and converts each `(name, artist)` pair
+    into the canonical key format used for skip decisions.
+
+    Returns:
+        Set of normalized track keys for all parsable library entries.
+
+    Side Effects:
+        Prints progress and summary messages to stdout.
+    """ 
     print("Loading library...")
     script = '''
     tell application "Music"
@@ -49,6 +102,7 @@ def load_library() -> Set[str]:
         return outputText
     end tell
     '''
+
     output = run_applescript(script)
     library_keys: Set[str] = set()
     if output:
@@ -61,8 +115,14 @@ def load_library() -> Set[str]:
     return library_keys
 
 
-# --- Get current track ---
 def current_track() -> Optional[Tuple[str, str, str]]:
+    """Fetch the currently playing track from the Music app.
+
+    Returns:
+        `(name, artist, normalized_persistent_id)` when a current track is available
+        and parsable; otherwise `None`.
+    """
+
     script = '''
     tell application "Music"
         if not (exists current track) then return ""
@@ -79,12 +139,30 @@ def current_track() -> Optional[Tuple[str, str, str]]:
     name, artist, pid = parts
     return name, artist, normalize_pid(pid)
 
-# --- Skip track ---
 def skip_track() -> None:
-    run_applescript(f'tell application "{MUSIC_APP}" to next track')
+    """Advance Music playback to the next track."""
+
+    run_applescript(f'tell application "Music" to next track')
 
 
 def handle_key_presses(stdscr, override: bool) -> Tuple[bool, bool, bool]:
+    """Consume buffered keyboard input and update UI control state.
+
+    Recognized keys:
+        - `o` / `O`: Toggle override mode.
+        - `q` / `Q`: Request program quit.
+
+    Args:
+        stdscr: Active curses window with non-blocking input enabled.
+        override: Current override state.
+
+    Returns:
+        Tuple of:
+        - updated override state,
+        - quit flag,
+        - redraw-needed flag.
+    """
+
     redraw_needed = False
     quit_program = False
 
@@ -106,6 +184,17 @@ def handle_key_presses(stdscr, override: bool) -> Tuple[bool, bool, bool]:
 
 
 def draw_screen(stdscr, now_playing: str, override: bool) -> None:
+    """Render the terminal UI for current playback and controls.
+
+    Args:
+        stdscr: Active curses window.
+        now_playing: Status text to display.
+        override: Whether override mode is enabled.
+
+    Side Effects:
+        Clears and redraws the curses window, then refreshes the screen.
+    """
+
     stdscr.clear()
     height, width = stdscr.getmaxyx()
 
@@ -125,8 +214,22 @@ def draw_screen(stdscr, now_playing: str, override: bool) -> None:
     add_line(height - 1, "Quit                 q")
     stdscr.refresh()
 
-# --- Main curses loop ---
 def main_curses(stdscr) -> None:
+    """Run the discovery-radio curses event loop.
+
+    Behavior:
+        - Loads library track keys once at startup.
+        - Polls current track at a fixed interval.
+        - Skips tracks found in the library unless override is enabled.
+        - Handles keyboard controls and redraws UI as needed.
+
+    Args:
+        stdscr: Root curses window provided by `curses.wrapper`.
+
+    Side Effects:
+        Interacts with the Music app, updates terminal UI, and prints exit message.
+    """
+
     # Load library
     library_track_keys = load_library()
 
