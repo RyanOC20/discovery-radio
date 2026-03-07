@@ -2,10 +2,9 @@
 
 import subprocess
 import time
-import sys
-import shutil
+import curses
 
-# --- Run AppleScript and return output ---
+# --- Run AppleScript ---
 def run_applescript(script):
     result = subprocess.run(
         ["osascript", "-e", script],
@@ -14,7 +13,7 @@ def run_applescript(script):
     )
     return result.stdout.strip()
 
-# --- Load library track persistent IDs ---
+# --- Load library ---
 def load_library():
     print("Loading library...")
     script = '''
@@ -31,7 +30,7 @@ def load_library():
     print(f"Loaded {len(ids)} library tracks\n")
     return ids
 
-# --- Get currently playing track ---
+# --- Get current track ---
 def current_track():
     script = '''
     tell application "Music"
@@ -53,44 +52,80 @@ def current_track():
 def skip_track():
     run_applescript('tell application "Music" to next track')
 
-# --- Print now playing centered ---
-def print_centered(now_playing):
-    # Get terminal size
-    columns, rows = shutil.get_terminal_size(fallback=(80, 24))
-    blank_lines = (rows // 2)
-    
-    sys.stdout.write("\033[H\033[2J")  # clear terminal and move cursor home
-    sys.stdout.write("\n" * blank_lines)
-    sys.stdout.write(now_playing.center(columns) + "\n")
-    sys.stdout.flush()
-
-# --- Main loop ---
-def main():
+# --- Main curses loop ---
+def main_curses(stdscr):
+    global override, quit_program
     library_ids = load_library()
     last_track_id = None
+    last_override = False
     playback_started = False
+    now_playing = "Awaiting playback..."  # placeholder
 
-    print("Awaiting playback...\n")
+    override = False
+    quit_program = False
 
-    while True:
+    # Curses setup
+    curses.curs_set(0)  # hide cursor
+    stdscr.nodelay(True)  # non-blocking input
+    stdscr.clear()
+
+    while not quit_program:
+        redraw_needed = False
+
+        # --- Handle key presses ---
+        try:
+            key = stdscr.getch()
+            if key != -1:
+                if key == 15:  # Ctrl+O
+                    override = not override
+                    redraw_needed = True
+                elif key == 17:  # Ctrl+Q
+                    quit_program = True
+                    break
+        except:
+            pass
+
+        # --- Check current track ---
         track = current_track()
         if track:
             name, artist, pid = track
-            now_playing = f"Now playing: {name} — {artist}"
-            
+            now_playing_candidate = f"Now playing: {name} — {artist}"
+
             if pid != last_track_id:
-                if pid in library_ids:
-                    skip_track()  # skip library track instantly
+                if not override and pid in library_ids:
+                    skip_track()
                 last_track_id = pid
+                now_playing = now_playing_candidate
+                playback_started = True
+                redraw_needed = True
 
-                if not playback_started:
-                    # First track detected → clear terminal
-                    playback_started = True
+        # --- Redraw if needed ---
+        if redraw_needed or not playback_started:
+            stdscr.clear()
+            height, width = stdscr.getmaxyx()
 
-                # Update centered display
-                print_centered(now_playing)
+            # Center Now Playing
+            stdscr.addstr(height // 2, max(0, (width - len(now_playing)) // 2), now_playing)
 
-        time.sleep(0.2)  # fast polling for instant skip
+            # Override status top-right
+            override_text = f"Override: {'On' if override else 'Off'}"
+            stdscr.addstr(0, max(0, width - len(override_text)), override_text)
+
+            # Bottom controls
+            controls = "Toggle Override        ^o                                                      Quit        ^q"
+            stdscr.addstr(height - 1, max(0, (width - len(controls)) // 2), controls)
+
+            stdscr.refresh()
+
+        time.sleep(0.2)  # small delay for CPU breathing
+
+    # Clean exit
+    stdscr.clear()
+    curses.curs_set(1)  # restore cursor
+    stdscr.refresh()
+    print("Exiting discovery radio.\n")
+
 
 if __name__ == "__main__":
-    main()
+    import curses
+    curses.wrapper(main_curses)
