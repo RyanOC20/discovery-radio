@@ -3,7 +3,7 @@ Turns any Apple Music station into a Discovery Station by running in the backgro
 
 ## Features
 1. Terminal-based playback interface.
-2. Override toggle - allows the user to turn the auto-skip on and off with the touch of a key.
+2. Override toggle (allows the user to turn the auto-skip on and off with the touch of a key).
 
 ## Installation
 1. Clone repo into desired install location.
