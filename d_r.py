@@ -3,6 +3,7 @@
 import subprocess
 import time
 import sys
+import shutil
 
 # --- Run AppleScript and return output ---
 def run_applescript(script):
@@ -52,16 +53,22 @@ def current_track():
 def skip_track():
     run_applescript('tell application "Music" to next track')
 
-# --- Print current track line ---
-def print_now_playing(now_playing):
-    sys.stdout.write("\r" + " " * 80 + "\r")  # clear line
-    sys.stdout.write(f"Now playing: {now_playing}")
+# --- Print now playing centered ---
+def print_centered(now_playing):
+    # Get terminal size
+    columns, rows = shutil.get_terminal_size(fallback=(80, 24))
+    blank_lines = (rows // 2)
+    
+    sys.stdout.write("\033[H\033[2J")  # clear terminal and move cursor home
+    sys.stdout.write("\n" * blank_lines)
+    sys.stdout.write(now_playing.center(columns) + "\n")
     sys.stdout.flush()
 
 # --- Main loop ---
 def main():
     library_ids = load_library()
     last_track_id = None
+    playback_started = False
 
     print("Awaiting playback...\n")
 
@@ -69,16 +76,19 @@ def main():
         track = current_track()
         if track:
             name, artist, pid = track
-            now_playing = f"{name} — {artist}"
+            now_playing = f"Now playing: {name} — {artist}"
             
             if pid != last_track_id:
-                # Track just changed
                 if pid in library_ids:
                     skip_track()  # skip library track instantly
                 last_track_id = pid
 
-                # Update terminal line
-                print_now_playing(now_playing)
+                if not playback_started:
+                    # First track detected → clear terminal
+                    playback_started = True
+
+                # Update centered display
+                print_centered(now_playing)
 
         time.sleep(0.2)  # fast polling for instant skip
 
