@@ -21,6 +21,7 @@ from dataclasses import dataclass
 
 from .config import Config
 from .engine import RadioEngine
+from .events import PlaybackSource, PollingSource, create_source
 from .music import (
     AppleScriptError,
     Library,
@@ -57,17 +58,18 @@ class Application:
         controller: MusicController,
         engine: RadioEngine,
         config: Config,
+        source: PlaybackSource | None = None,
     ) -> None:
         self._screen = screen
         self._controller = controller
         self._engine = engine
         self._config = config
+        self._source = source or PollingSource(controller, config.poll_interval_seconds)
 
         self._running = True
         self._needs_redraw = True
         self._message: _Timed | None = None
         self._snapshot = PlayerSnapshot(running=False)
-        self._next_poll_at = 0.0
         self._rejections_dirty = False
         self._last_rendered_second = -1
 
@@ -187,14 +189,19 @@ class Application:
     # -- polling -----------------------------------------------------------
 
     def _poll(self) -> None:
-        """Fetch state from Music and act on the engine's decision."""
+        """Take the current state from the source and act on it.
 
-        try:
-            snapshot = self._controller.snapshot()
-        except AppleScriptError as exc:
-            self._notify(str(exc), MessageLevel.ERROR)
-            self._next_poll_at = time.monotonic() + ERROR_BACKOFF_SECONDS
-            return
+        `snapshot()` is cheap on every backend: the source owns its own
+        scheduling and returns a cached value between reads, so this runs
+        every tick without costing an Apple Event every tick.
+        """
+
+        self._source.pump()
+        snapshot = self._source.snapshot()
+
+        error = self._source.take_error()
+        if error is not None:
+            self._notify(str(error), MessageLevel.ERROR)
 
         previous = self._snapshot
         self._snapshot = snapshot
@@ -218,8 +225,8 @@ class Application:
             self._notify(
                 "Too many skips in a row; press r to resume", MessageLevel.WARNING
             )
-        # Reflect the skip immediately rather than waiting a full interval.
-        self._next_poll_at = 0.0
+        # Reflect the skip immediately rather than waiting for the next read.
+        self._source.refresh_soon()
 
     # -- view --------------------------------------------------------------
 
@@ -265,27 +272,26 @@ class Application:
     def run(self) -> None:
         """Run until the listener quits."""
 
-        while self._running:
-            now = time.monotonic()
+        try:
+            while self._running:
+                self._handle_input()
+                if not self._running:
+                    break
 
-            self._handle_input()
-            if not self._running:
-                break
-
-            if now >= self._next_poll_at:
                 self._poll()
-                self._next_poll_at = time.monotonic() + self._config.poll_interval_seconds
+                self._expire_message()
+                self._refresh_progress()
 
-            self._expire_message()
-            self._refresh_progress()
+                if self._needs_redraw:
+                    self._screen.render(self._build_view())
+                    self._needs_redraw = False
 
-            if self._needs_redraw:
-                self._screen.render(self._build_view())
-                self._needs_redraw = False
-
-            time.sleep(TICK_SECONDS)
-
-        self._flush_rejections()
+                # The source owns the idle wait so an event-driven backend can
+                # deliver notifications during it instead of after it.
+                self._source.wait(TICK_SECONDS)
+        finally:
+            self._source.close()
+            self._flush_rejections()
 
     def _flush_rejections(self) -> None:
         if self._rejections_dirty and self._config.remember_rejections:
@@ -329,7 +335,8 @@ def _curses_main(stdscr, controller: MusicController, config: Config) -> None:
     library, rejected, error = _load_startup_state(controller, config)
     engine = RadioEngine(library=library, config=config, rejected_keys=rejected)
 
-    app = Application(screen, controller, engine, config)
+    source = create_source(controller, config.poll_interval_seconds)
+    app = Application(screen, controller, engine, config, source=source)
     if error:
         app.notify(f"Library unavailable: {error}", MessageLevel.ERROR)
     elif len(library) == 0:

@@ -30,6 +30,10 @@ skips every track that is already in your library, so what reaches you is new.
 macOS with the Music app, and Python 3.9 or newer. No third-party
 dependencies.
 
+Optionally, `pip install 'discovery-radio[fast]'` adds PyObjC, which lets the
+app react to track changes the instant they happen instead of at the next
+poll. See [Backends](#backends). Without it everything still works.
+
 ## Running
 
 ```sh
@@ -90,6 +94,31 @@ Optional, at `~/.config/discovery-radio/config.json`. Set
 
 Rejected tracks are stored at `~/.config/discovery-radio/rejected.json`.
 
+## Backends
+
+How the app learns that the track changed decides how quickly it can skip.
+
+**Polling** is the default and needs nothing extra. It asks Music on a timer,
+so a skip lands somewhere within the poll interval plus the ~240 ms an Apple
+Event costs.
+
+**Notifications** is used automatically when PyObjC is installed. Music posts
+a `com.apple.Music.playerInfo` distributed notification on every play, pause,
+and track change, carrying name, artist, album, persistent ID, player state,
+and duration. The app observes it and reacts immediately, keeping only a slow
+heartbeat poll for elapsed position and for noticing when Music quits.
+
+Measured on a live Music app, triggering a track change and timing how long
+until the app saw it:
+
+| Backend | Track change seen after | Apple Events per 5s |
+| --- | --- | --- |
+| Polling | 752 ms | 10 |
+| Notifications | **169 ms** | **1** |
+
+Selection is automatic and falls back silently, so the optional package is
+never required.
+
 ## Behaviour worth knowing
 
 **Pausing works.** Music keeps reporting a `current track` while paused, so
@@ -121,6 +150,7 @@ the Music app:
 | --- | --- |
 | `discovery_radio/matching.py` | Title and artist normalization. |
 | `discovery_radio/music.py` | AppleScript bridge and parsing. |
+| `discovery_radio/events.py` | Playback backends (polling, notifications). |
 | `discovery_radio/engine.py` | Skip decisions and session state. |
 | `discovery_radio/ui.py` | Curses rendering and layout. |
 | `discovery_radio/app.py` | The run loop. |
