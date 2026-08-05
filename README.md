@@ -155,15 +155,6 @@ the Music app:
 | `discovery_radio/ui.py` | Curses rendering and layout. |
 | `discovery_radio/app.py` | The run loop. |
 
-### A note on AppleScript performance
-
-Every call into Music is an Apple Event, and the shape of the query dominates
-how the app feels. Reading the library with a `repeat with t in tracks` loop
-costs one event per track per property; reading it with
-`name of every track` costs one event total. On a 1,814 track library that is
-the difference between **60.6 seconds** and **0.13 seconds**, so all bulk reads
-go through the column form.
-
 ## License
 
 MIT. See `LICENSE`.
