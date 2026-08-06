@@ -34,21 +34,56 @@ Optionally, `pip install 'discovery-radio[fast]'` adds PyObjC, which lets the
 app react to track changes the instant they happen instead of at the next
 poll. See [Backends](#backends). Without it everything still works.
 
-## Running
+## Installing
+
+The recommended way is [pipx](https://pipx.pypa.io), which installs Discovery
+Radio into its own isolated environment and puts its commands on your global
+`PATH`, so they run from anywhere without touching your system Python.
+
+```sh
+brew install pipx
+pipx ensurepath        # one time; adds pipx's bin directory to PATH
+
+# from the repo root:
+pipx install '.[fast]'
+```
+
+That installs two equivalent global commands:
+
+| Command | |
+| --- | --- |
+| `d_r` | Short name. |
+| `discovery-radio` | Long name, identical behaviour. |
+
+The `[fast]` extra pulls in PyObjC for the instant-notification backend. Drop it
+for a polling-only install with no third-party dependencies:
+
+```sh
+pipx install .
+```
+
+Start playback in Music (a station, a playlist, anything), then run `d_r`
+alongside it.
+
+### Updating
+
+After pulling new commits, refresh the global install:
+
+```sh
+pipx install --force '.[fast]'
+```
+
+To have edits to the source take effect immediately without reinstalling,
+install in editable mode instead: `pipx install --editable '.[fast]'`.
+
+### Running without installing
+
+The repo root ships a launcher, so you can run it straight from a clone with no
+install step:
 
 ```sh
 python3 d_r.py
 ```
-
-Or install it and use the console script:
-
-```sh
-pip install -e .
-discovery-radio
-```
-
-Start playback in Music (a station, a playlist, anything), and leave Discovery
-Radio running alongside it.
 
 ## Keys
 
