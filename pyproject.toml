@@ -27,6 +27,7 @@ dev = ["pytest>=7", "ruff>=0.5", "pyobjc-framework-Cocoa>=10", "pyte>=0.8"]
 
 [project.scripts]
 discovery-radio = "discovery_radio.app:main"
+d_r = "discovery_radio.app:main"
 
 [tool.setuptools]
 packages = ["discovery_radio"]
