@@ -154,16 +154,6 @@ until the app saw it:
 Selection is automatic and falls back silently, so the optional package is
 never required.
 
-## Behaviour worth knowing
-
-**Pausing works.** Music keeps reporting a `current track` while paused, so
-skip decisions are gated on the player actually being active. You can pause on
-a track you own without it being skipped out from under you.
-
-**Music is never launched for you.** The app checks whether Music is running
-before talking to it, so starting Discovery Radio will not take over your
-machine.
-
 **The runaway guard.** If a station serves a long run of music you already own,
 the app stops skipping after `max_consecutive_skips` in a row and asks you to
 press `r`. This is what keeps a station made entirely of owned music from
